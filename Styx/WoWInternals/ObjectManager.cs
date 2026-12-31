@@ -415,7 +415,11 @@ namespace Styx.WoWInternals
                     while (currentObject != 0U && (currentObject & 1U) == 0U)
                     {
                         // Batch reading for performance
-                        Wow.ReadBytes(currentObject + (uint)minOffset, buffer);
+                        if (!TryReadBuffer(currentObject + (uint)minOffset, buffer))
+                        {
+                            Logging.WriteDebug("[ObjectManager] Could not read object 0x{0:X8}, object scan stopped", currentObject);
+                            break;
+                        }
                         
                         // Extract GUID
                         ulong objGuid = BitConverter.ToUInt64(buffer, guidOffset);
@@ -477,6 +481,13 @@ namespace Styx.WoWInternals
                     // clear any per-frame caches so callers get fresh data next pulse
                     ResetCaches();
                 }
+            }
+        }
+        private static unsafe bool TryReadBuffer(uint address, byte[] buffer)
+        {
+            fixed (byte* ptr = buffer)
+            {
+                return Wow.ReadRawMemory(Wow.ProcessHandle, address, new IntPtr(ptr), buffer.Length) == buffer.Length;
             }
         }
         private static WoWObject CreateWoWObject(uint baseAddress, WoWObjectType? objType, ulong objGuid, ulong myGuid)
