@@ -281,7 +281,7 @@ namespace GreenMagic
         /// <param name="timeout">Maximum wait time in milliseconds.</param>
         private void WaitForInjection(int timeout = 10000)
         {
-            if (!m_InjectionFinishedEvent.WaitOne(timeout, false))
+            if (!WaitForInjectionFinished(timeout))
             {
                 throw new InjectionDesyncException(
                     "Process must have frozen or gotten out of sync; " +
@@ -320,6 +320,32 @@ namespace GreenMagic
                 default:
                     throw new InjectionException(status,
                         $"Injection resulted in unknown status code {status}.");
+            }
+        }
+
+        private bool WaitForInjectionFinished(int timeout)
+        {
+            Stopwatch timer = Stopwatch.StartNew();
+            bool interrupted = false;
+            try
+            {
+                while (true)
+                {
+                    try
+                    {
+                        int remaining = Math.Max(0, timeout - (int)timer.ElapsedMilliseconds);
+                        return m_InjectionFinishedEvent.WaitOne(remaining, false);
+                    }
+                    catch (ThreadInterruptedException)
+                    {
+                        interrupted = true;
+                    }
+                }
+            }
+            finally
+            {
+                if (interrupted)
+                    Thread.CurrentThread.Interrupt();
             }
         }
 

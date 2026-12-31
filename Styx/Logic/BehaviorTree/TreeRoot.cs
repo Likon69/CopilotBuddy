@@ -593,7 +593,6 @@ namespace Styx.Logic.BehaviorTree
 		/// </summary>
 		public static void Stop(string? reason = null)
 		{
-			Thread threadToInterrupt = null;
 			lock (_stateLock)
 			{
 				if (State != TreeRootState.Running && State != TreeRootState.Starting && State != TreeRootState.Paused)
@@ -601,18 +600,33 @@ namespace Styx.Logic.BehaviorTree
 
 				Logging.Write(Colors.DeepSkyBlue, "Bot stopping! Reason: {0}", reason ?? "User request");
 				State = TreeRootState.Stopping;
-				threadToInterrupt = _workerThread;
+				Thread threadToInterrupt = _workerThread;
 
 				// Raise OnBotStopRequested — same pattern as HB Legion
 				BotEvents.RaiseBotStopRequested();
+				threadToInterrupt?.Interrupt();
 			}
-			// Wake the worker if it is sleeping between ticks so it sees State == Stopping
-			// immediately instead of waiting up to (1000/TPS) ms.
-			// Thread.Interrupt() only affects managed waits (Thread.Sleep, Monitor.Wait etc.);
-			// it is a no-op if the thread is executing native code or running a tick.
-			threadToInterrupt?.Interrupt();
 			// Stop() returns immediately. The worker thread sees State == Stopping,
 			// exits its while loop, and does cleanup in its own finally block.
+		}
+
+		private static void BeginWorkerCleanup()
+		{
+			while (true)
+			{
+				try
+				{
+					lock (_stateLock)
+					{
+						State = TreeRootState.Stopping;
+					}
+					Thread.Sleep(1);
+					return;
+				}
+				catch (ThreadInterruptedException)
+				{
+				}
+			}
 		}
 
 		private static void WorkerThread()
@@ -659,6 +673,8 @@ namespace Styx.Logic.BehaviorTree
 			}
 			finally
 			{
+				BeginWorkerCleanup();
+
 				// HB 6.2.3 pattern: cleanup on worker thread, NO GrabFrame.
 				try
 				{
