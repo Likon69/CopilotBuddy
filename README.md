@@ -86,7 +86,7 @@ All under `Bots/`. Every botbase inherits from `BotBase` and runs as a synchrono
 
 - `Bots/BGBuddy` — Battlegrounds: Warsong Gulch, Arathi Basin, Eye of the Storm, Alterac Valley, Strand of the Ancients, Isle of Conquest. Handles gates and vehicles by re-flagging navmesh polygons when their state changes.
 - `Bots/DungeonBuddy` — Dungeons: Dungeon Finder (LFG), SoloFarm mode, automatic role detection, random or specific queuing, boss handlers and dynamic avoidance. 32 WotLK and 32 Burning Crusade dungeon scripts included.
-- `Bots/Quest` — Questing: full system with `QuestOrder`, `ForcedBehavior`, `QuestObjective`.
+- `Bots/Quest` — Questing: full system with `QuestOrder`, `ForcedBehavior`, `QuestObjective`. The leveling pack starts from `Auto-Loader.xml`, which runs the `QuestScheduler` behavior: it finishes the quests in the log first, then takes the available quests one at a time. Its quest index is built by `Tools/QuestIndex/build_quest_index.py`.
 - `Bots/Grind` — LevelBot: combat, loot, vendor, rest, roam, pull, flight, death and resurrection.
 - `Bots/Gatherbuddy` — Gathering: hardcoded lists of every herb and mineral up to the WotLK 450 skill cap.
 - `Bots/DiscoBot` — Party bot / follower with an associated `LeaderPlugin` for IPC coordination.
