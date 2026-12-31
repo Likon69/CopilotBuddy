@@ -63,7 +63,8 @@ public class ForcedQuestTurnIn : ForcedBehavior
 
     public override void Dispose()
     {
-        StyxWoW.Me.QuestLog.AddCompletedQuest(this.QuestId);
+        if (StyxWoW.Me != null && !StyxWoW.Me.QuestLog.ContainsQuest(this.QuestId))
+            StyxWoW.Me.QuestLog.AddCompletedQuest(this.QuestId);
     }
 
     public override void OnStart()
