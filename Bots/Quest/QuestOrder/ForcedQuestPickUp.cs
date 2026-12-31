@@ -34,6 +34,7 @@ public class ForcedQuestPickUp : ForcedBehavior
     private static readonly Frame QuestFrameCompleteQuestButton = new Frame("QuestFrameCompleteQuestButton");
     private int lastShownQuestId = -1;
     private WaitTimer _pickupTimer;
+    private bool _gaveUp;
 
     public ForcedQuestPickUp(
         uint questId,
@@ -55,6 +56,8 @@ public class ForcedQuestPickUp : ForcedBehavior
     {
         get
         {
+            if (this._gaveUp)
+                return true;
             // PickUp is done when:
             // 1) Quest is in completed quests cache (already turned in)
             // 2) Quest is in the quest log (just accepted, ready for objectives)
@@ -205,7 +208,9 @@ public class ForcedQuestPickUp : ForcedBehavior
         }
         if (this._pickupTimer.IsFinished)
         {
-            TreeRoot.Stop(string.Format("Failed to pickup quest at {0} after 20 seconds", ((WoWObject)context).Name));
+            Logging.Write(Color.Red, "Failed to pickup quest {0} (ID: {1}) at {2}, skipping it.", (object)this.QuestName, (object)this.QuestId, (object)((WoWObject)context).Name);
+            this._gaveUp = true;
+            BotPoi.Clear("Quest not available");
             return RunStatus.Failure;
         }
         return RunStatus.Success;
