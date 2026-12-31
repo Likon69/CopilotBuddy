@@ -18,8 +18,9 @@ namespace Styx.Logic.Questing
 		private const int OFFSET_COMPLETED_QUEST_LIST = 5005;  // Completed quest linked list head
 
 		private static readonly List<uint> _completedQuestIds = new List<uint>();
-		private static DateTime _completedQuestCacheTime = DateTime.MinValue;
+		private static DateTime _nextCompletedQuestQuery = DateTime.MinValue;
 		private static readonly TimeSpan CompletedQuestCacheDuration = TimeSpan.FromMinutes(1);
+		private static readonly TimeSpan CompletedQuestRetryDelay = TimeSpan.FromSeconds(15);
 
 		/// <summary>
 		/// Number of quests in the log.
@@ -197,20 +198,12 @@ namespace Styx.Logic.Questing
 		/// </summary>
 		public ReadOnlyCollection<uint> GetCompletedQuests()
 		{
-			if (ShouldRefreshCompletedQuestCache())
+			if (DateTime.Now >= _nextCompletedQuestQuery)
 			{
-				if (!TryRefreshCompletedQuestCache())
-					return _completedQuestIds.AsReadOnly();
+				bool refreshed = TryRefreshCompletedQuestCache();
+				_nextCompletedQuestQuery = DateTime.Now + (refreshed ? CompletedQuestCacheDuration : CompletedQuestRetryDelay);
 			}
 			return _completedQuestIds.AsReadOnly();
-		}
-
-		/// <summary>
-		/// Checks if the completed quest cache should be refreshed.
-		/// </summary>
-		private static bool ShouldRefreshCompletedQuestCache()
-		{
-			return _completedQuestIds.Count == 0 || DateTime.Now - _completedQuestCacheTime > CompletedQuestCacheDuration;
 		}
 
 		/// <summary>
@@ -272,7 +265,6 @@ namespace Styx.Logic.Questing
 				nodeAddress = node.Next;
 			}
 
-			_completedQuestCacheTime = DateTime.Now;
 			// Debug log removed - not in HB 4.3.4
 		}
 
