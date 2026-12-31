@@ -152,6 +152,11 @@ namespace Styx.Logic.BehaviorTree
 		private static readonly Stopwatch _afkCheckTimer = Stopwatch.StartNew();
 		private static int _fallStartTick;
 
+		private static readonly TimeSpan MaxTickFailureTime = TimeSpan.FromSeconds(60);
+		private static readonly TimeSpan TickFailureLogInterval = TimeSpan.FromSeconds(10);
+		private static readonly Stopwatch _tickFailureTimer = new Stopwatch();
+		private static TimeSpan _nextTickFailureLog;
+
 		/// <summary>
 		/// HB 6.2.3 smethod_1: Check if WoW is minimized — restore if so.
 		/// Called every 50ms by the minimize guard thread.
@@ -336,23 +341,35 @@ namespace Styx.Logic.BehaviorTree
 			// sync ticks-per-second slider value (per-character)
 			TicksPerSecond = CharacterSettings.Instance.TicksPerSecond;
 			var sw = Stopwatch.StartNew();
-			if (StyxSettings.Instance.UseFrameLock)
+			try
 			{
-				using (StyxWoW.Memory.AcquireFrame(true))
-				using (StyxWoW.Memory.TemporaryCacheState(true))
+				if (StyxSettings.Instance.UseFrameLock)
 				{
-					StyxWoW.Memory.ClearCache();
+					using (StyxWoW.Memory.AcquireFrame(true))
+					using (StyxWoW.Memory.TemporaryCacheState(true))
+					{
+						StyxWoW.Memory.ClearCache();
+						RunTickBody();
+					}
+				}
+				else
+				{
+					// No frame lock: do NOT acquire any continuous execution scope.
+					// Each individual Lua/Execute call does its own per-call EndScene sync
+					// (hold render thread for microseconds only), so WoW can render frames freely
+					// between bot operations. BeginExecute() for the full tick duration is what
+					// kills FPS — this path avoids it entirely.
 					RunTickBody();
 				}
+				_tickFailureTimer.Reset();
 			}
-			else
+			catch (ThreadInterruptedException)
 			{
-				// No frame lock: do NOT acquire any continuous execution scope.
-				// Each individual Lua/Execute call does its own per-call EndScene sync
-				// (hold render thread for microseconds only), so WoW can render frames freely
-				// between bot operations. BeginExecute() for the full tick duration is what
-				// kills FPS — this path avoids it entirely.
-				RunTickBody();
+				throw;
+			}
+			catch (Exception ex)
+			{
+				HandleTickFailure(ex);
 			}
 
 			// HB 6.2.3: Force-release leaked frame lock (runs for BOTH branches)
@@ -375,6 +392,25 @@ namespace Styx.Logic.BehaviorTree
 			{
 				Thread.Sleep(remainingMs);
 			}
+		}
+
+		private static void HandleTickFailure(Exception ex)
+		{
+			if (!_tickFailureTimer.IsRunning)
+			{
+				_tickFailureTimer.Restart();
+				_nextTickFailureLog = TimeSpan.Zero;
+			}
+
+			if (_tickFailureTimer.Elapsed >= _nextTickFailureLog)
+			{
+				_nextTickFailureLog = _tickFailureTimer.Elapsed + TickFailureLogInterval;
+				Logging.Write(Colors.Red, "Tick failed, retrying: {0}", ex.Message);
+				Logging.WriteException(ex);
+			}
+
+			if (_tickFailureTimer.Elapsed >= MaxTickFailureTime)
+				Stop("Every tick failed for " + (int)MaxTickFailureTime.TotalSeconds + " seconds: " + ex.Message);
 		}
 
 		/// <summary>
@@ -633,6 +669,7 @@ namespace Styx.Logic.BehaviorTree
 					return;
 				}
 				State = TreeRootState.Running;
+				_tickFailureTimer.Reset();
 			}
 
 			// HB Legion pattern: fire OnBotStarted AFTER State = Running,
